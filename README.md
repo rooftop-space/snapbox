@@ -74,3 +74,7 @@ Developer ID Application 인증서와 공증 계정이 있어야 합니다. 준�
 | `build.sh` | 앱 번들 만들기 |
 | `release.sh` | 서명·공증·DMG |
 | `icon_from_png.py` | 그림 한 장을 `AppIcon.icns`로 변환 |
+
+## 라이선스
+
+[MIT](LICENSE)
