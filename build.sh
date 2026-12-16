@@ -9,7 +9,9 @@
 set -e
 cd "$(dirname "$0")"
 
-VERSION="1.0"
+VERSION="1.1"
+BUILD="2"
+COPYRIGHT="Copyright © 2026 rooftop-space. MIT License."
 MIN_OS="13.0"
 OUT="${OUT:-.}"
 # 개발용 빌드는 식별자를 따로 쓴다. 배포용과 같으면 서명이 달라 손쉬운 사용 권한이 서로 꼬인다.
@@ -44,7 +46,8 @@ cat > "$APP/Contents/Info.plist" <<EOF
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$VERSION</string>
-    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleVersion</key><string>$BUILD</string>
+    <key>NSHumanReadableCopyright</key><string>$COPYRIGHT</string>
     <key>LSMinimumSystemVersion</key><string>$MIN_OS</string>
     <key>LSUIElement</key><true/>
 </dict>

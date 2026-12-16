@@ -251,6 +251,19 @@ final class WindowMover {
         return place(unit, in: areas[screen])
     }
 
+    /// 이 창이 Snapbox 로 붙여 둔 그 자리에 그대로 있으면, 붙이기 전 자리를 준다
+    func originalFrame(ofSnapped window: AXUIElement, at frame: CGRect) -> CGRect? {
+        guard let i = memories.firstIndex(where: { CFEqual($0.window, window) }),
+              near(frame, memories[i].lastSet) else { return nil }
+        return memories[i].original
+    }
+
+    /// 끌어낸 창을 원래 크기로 되돌리고, 붙였던 기억은 지운다
+    func unsnap(_ window: AXUIElement, to frame: CGRect) {
+        memories.removeAll { CFEqual($0.window, window) }
+        setFrame(frame, of: window)
+    }
+
     func snap(_ window: AXUIElement, from original: CGRect, to target: CGRect) {
         remember(window, from: original, to: target)
         setFrame(target, of: window)
@@ -267,6 +280,7 @@ final class DragSnapper {
     private var looked = false   // 이번 끌기에서 창을 찾아봤는지
     private var moving = false   // 창이 실제로 옮겨지고 있는지
     private var zone: (action: Action, screen: Int)?
+    private var unsnapSize: CGSize?  // 붙어 있던 창이면, 끌어낼 때 돌아갈 원래 크기
     private var target = CGRect.zero
     private var overlay: NSWindow?
 
@@ -296,6 +310,7 @@ final class DragSnapper {
         looked = false
         moving = false
         zone = nil
+        unsnapSize = nil
     }
 
     private func handle(_ event: NSEvent) {
@@ -321,9 +336,14 @@ final class DragSnapper {
     private func dragged() {
         if !looked {
             looked = true
-            if let (w, f) = mover.windowUnderMouse() { window = w; startFrame = f }
+            if let (w, f) = mover.windowUnderMouse() {
+                window = w
+                startFrame = f
+                unsnapSize = mover.originalFrame(ofSnapped: w, at: f)?.size
+            }
         }
         guard let window else { return }
+        if let size = unsnapSize { restoreSize(window, to: size) }
 
         guard let new = zoneUnderMouse() else {
             if zone != nil { zone = nil; hideOverlay() }
@@ -343,6 +363,28 @@ final class DragSnapper {
         zone = new
         target = rect
         showOverlay(rect)
+    }
+
+    /// 붙어 있던 창을 끌어내기 시작하면 원래 크기로 되돌린다
+    private func restoreSize(_ window: AXUIElement, to size: CGSize) {
+        guard let now = mover.currentFrame(of: window) else { unsnapSize = nil; return }
+        // 크기가 바뀌었으면 끌기가 아니라 크기 조절이다
+        guard abs(now.width - startFrame.width) < 2, abs(now.height - startFrame.height) < 2 else {
+            unsnapSize = nil
+            return
+        }
+        // 조금이라도 끌려 나올 때까지 기다린다
+        guard abs(now.minX - startFrame.minX) > 6 || abs(now.minY - startFrame.minY) > 6 else { return }
+        unsnapSize = nil
+
+        // 마우스가 창 안에서 같은 비율 자리에 오도록 가로 위치를 맞춘다
+        let mouseX = NSEvent.mouseLocation.x
+        let ratio = now.width > 0 ? min(max((mouseX - now.minX) / now.width, 0), 1) : 0.5
+        let restored = CGRect(x: (mouseX - ratio * size.width).rounded(), y: now.minY,
+                              width: size.width, height: size.height)
+        mover.unsnap(window, to: restored)
+        startFrame = restored
+        moving = true
     }
 
     private func zoneUnderMouse() -> (action: Action, screen: Int)? {
@@ -502,6 +544,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         login.target = self
         menu.addItem(login)
         loginItem = login
+        let about = NSMenuItem(title: "Snapbox 정보", action: #selector(showAbout), keyEquivalent: "")
+        about.target = self
+        menu.addItem(about)
         menu.addItem(NSMenuItem(title: "Snapbox 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
@@ -531,6 +576,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleDrag() {
         if dragSnapper.isOn { dragSnapper.stop() } else { dragSnapper.start() }
         UserDefaults.standard.set(dragSnapper.isOn, forKey: "dragSnap")
+    }
+
+    /// 아이콘·이름·버전·저작권이 나오는 기본 정보 창 (내용은 Info.plist 에서 읽는다)
+    @objc private func showAbout() {
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.orderFrontStandardAboutPanel(nil)
     }
 
     @objc private func toggleLogin() {
